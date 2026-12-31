@@ -58,9 +58,10 @@ def film(frames, sound_path, out, subs=(), end=None, fps=30, w=1920, h=1080, luf
     T = tempfile.mkdtemp(); F = sorted(glob.glob(frames+'/*.png')); [os.symlink(os.path.abspath(p), f'{T}/{i:05d}.png') for i, p in enumerate(F)]; dur = len(F)/fps; over = []
     if end: over.append((end[0], end[1]-.5, dur+1, .5))
     for i, (a, b, s) in enumerate(subs): subtitle(s, f'{T}/s{i}.png', w, h); over.append((f'{T}/s{i}.png', a, b, .12))
+    # the limiter works at four times the rate: at 48 kHz it misses what rises between two samples, and a rustle came out 2 dB over full scale
     c = ['-framerate', fps, '-i', T+'/%05d.png', '-i', sound_path]; g = f'[0:v]scale={w}:{h}:flags=lanczos[v0];'
     for i, (p, a, b, d) in enumerate(over): c += ['-loop', 1, '-framerate', fps, '-t', dur, '-i', p]; g += f'[{i+2}:v]scale={w}:{h},format=rgba,fade=in:st={a:.3f}:d={d}:alpha=1'+(f',fade=out:st={b-d:.3f}:d={d}:alpha=1' if b < dur else '')+f'[s{i}];[v{i}][s{i}]overlay=eof_action=pass[v{i+1}];'
-    ff(*c, '-filter_complex', g+f'[v{len(over)}]format=yuv420p[v];[1:a]volume={louder(sound_path, lufs):.2f}dB,alimiter=limit=0.84:level=false:attack=2:release=60,aresample={SR}[a]', '-map', '[v]', '-map', '[a]', '-r', fps, '-c:v', 'libx264', '-crf', 16, '-preset', 'medium', '-c:a', 'aac', '-b:a', '256k', '-t', dur, '-movflags', '+faststart', out); check(out)
+    ff(*c, '-filter_complex', g+f'[v{len(over)}]format=yuv420p[v];[1:a]volume={louder(sound_path, lufs):.2f}dB,aresample=192000,alimiter=limit=0.75:level=false:attack=2:release=60,aresample={SR}[a]', '-map', '[v]', '-map', '[a]', '-r', fps, '-c:v', 'libx264', '-crf', 16, '-preset', 'medium', '-c:a', 'aac', '-b:a', '256k', '-t', dur, '-movflags', '+faststart', out); check(out)
 
 def check(path):
     w, h = 160, 90; a = np.frombuffer(ff('-i', path, '-vf', f'scale={w}:{h}', '-pix_fmt', 'gray', '-f', 'rawvideo', '-', stdout=subprocess.PIPE).stdout, np.uint8).reshape(-1, h*w).astype(float)
