@@ -6,6 +6,8 @@
 npx skills add s1dashu/director -g
 ```
 
+装好以后，它在 Agent 里叫 `video-director`。以前装过的话，它原来叫 `director`，先删掉旧的：`npx skills remove director -g`
+
 ## 3D 界面片
 
 <img src="./repository-assets/examples/3d-ui-film-launch.webp" alt="3D 界面片样片：吉祥物在真实的应用窗口上跳来跳去，图片落上画板，文件夹换上封面，图片铺满图库" width="100%">
@@ -16,7 +18,7 @@ npx skills add s1dashu/director -g
 
 <img src="./repository-assets/examples/3d-ui-film-covers.webp" alt="3D 界面片样片：一墙灰色的玻璃文件夹，镜头贴近其中一个，它有了颜色，随后整面墙都亮起来" width="100%">
 
-> 使用 `director` 给我的应用拍一支 45 秒的 3D 界面片，配上旁白和音乐。
+> 使用 `video-director` 给我的应用拍一支 45 秒的 3D 界面片，配上旁白和音乐。
 
 [制作方法](./films/3d-ui-film/guide.md) · 需要 Blender，最好有独立显卡；配音和配乐用 LibTV 效果最好
 
@@ -26,7 +28,7 @@ npx skills add s1dashu/director -g
 
 一张彩色纸面，一扇真实的窗口，一句很大的字，切点踩在拍子上。适合产品发布，一口气讲很多功能。配乐和音效由 Agent 用代码写出来，不用找素材。
 
-> 使用 `director` 给我的应用做一支 45 秒的平面界面片，讲 10 个功能，配乐自己写。
+> 使用 `video-director` 给我的应用做一支 45 秒的平面界面片，讲 10 个功能，配乐自己写。
 
 [制作方法](./films/flat-ui-film/guide.md) · 需要 Node.js、Python、Chrome 和 ffmpeg
 

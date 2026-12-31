@@ -1,4 +1,4 @@
 interface:
-  display_name: "director"
+  display_name: "Video Director"
   short_description: "导演完整视频：3D 界面片、平面界面片、动画解说、故事动画、剧情影像"
-  default_prompt: "使用 $director 选一种合适的片子，把我的想法做成可以交付的视频。"
+  default_prompt: "使用 $video-director 选一种合适的片子，把我的想法做成可以交付的视频。"
