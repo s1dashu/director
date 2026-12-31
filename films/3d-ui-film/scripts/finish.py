@@ -15,7 +15,8 @@ SR = 48000
 FONTS = [('/System/Library/Fonts/Hiragino Sans GB.ttc', 2), ('C:/Windows/Fonts/msyhbd.ttc', 0), ('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 0)]   # heavy ones: thin strokes drown in the outline
 def ff(*a, **k): return subprocess.run(['ffmpeg', '-v', 'error', '-y', *map(str, a)], check=True, **k)
 def sound(p): return np.frombuffer(ff('-i', p, '-ac', 1, '-ar', SR, '-f', 'f32le', '-', stdout=subprocess.PIPE).stdout, np.float32)
-def save(p, x): ff('-f', 'f32le', '-ar', SR, '-ac', 1 if x.ndim == 1 else 2, '-i', '-', p, input=x.astype(np.float32).tobytes())
+def save(p, x):   # float, so a voice over loud music is not cut off at full scale; film() limits the peaks once, at the end
+    ff('-f', 'f32le', '-ar', SR, '-ac', 1 if x.ndim == 1 else 2, '-i', '-', '-c:a', 'pcm_f32le', p, input=x.astype(np.float32).tobytes())
 
 def split(path, quiet=.012, gap=.28, pad=.05):
     """Phrases of a recording, cut where it is silent for `gap` seconds. Too many or too few: change gap."""
@@ -32,9 +33,13 @@ def voice(path, phrases, starts, dur, out):
         c = x[int(a*SR):int(b*SR)].copy(); f = min(480, len(c)//2); c[:f] *= np.linspace(0, 1, f); c[-f:] *= np.linspace(1, 0, f); j = int(t*SR); c = c[:len(y)-j]; y[j:j+len(c)] += c
     save(out, y)
 def mix(voice_path, music_path, dur, out, music=-6, duck=-9):
-    if not voice_path: return ff('-i', music_path, '-af', f'volume={music}dB,apad', '-ar', SR, '-ac', 2, '-t', dur, out)   # no words
-    """music and duck in dB: how loud the music is alone, and how much lower while someone speaks. When the music leads the film: music=-1, duck=-6. The film's loudness is set in film()."""
-    ff('-i', voice_path, '-i', music_path, '-filter_complex', f'[0:a]aresample={SR},asplit[a][k];[1:a]aresample={SR},aformat=channel_layouts=stereo,volume={music}dB[m];[k]apad[k2];[m][k2]sidechaincompress=threshold=0.02:ratio={max(1.5, -duck/2.5)}:attack=60:release=500[d];[a]aformat=channel_layouts=stereo,apad[v];[v][d]amix=2:normalize=0:duration=longest', '-t', dur, out)
+    """music and duck in dB: how loud the music is alone, and exactly how much lower while someone speaks. When the music leads the film: music=-1, duck=-6. The film's loudness is set in film(). No voice_path: music only."""
+    n = int(dur*SR); m = np.frombuffer(ff('-i', music_path, '-ac', 2, '-ar', SR, '-f', 'f32le', '-', stdout=subprocess.PIPE).stdout, np.float32).reshape(-1, 2)[:n]*10**(music/20); y = np.zeros((n, 2), np.float32); y[:len(m)] = m
+    if voice_path:   # down in the .15 s before a phrase, back over the .35 s after it
+        v = sound(voice_path)[:n]; g = np.zeros(n)
+        for a, b in split(voice_path): g = np.maximum(g, np.interp(np.arange(n)/SR, [a-.15, a, b, b+.35], [0, 1, 1, 0]))
+        y *= (10**(duck*g/20))[:, None].astype(np.float32); y[:len(v)] += v[:, None]
+    save(out, y)
 
 def subtitle(text, path, w=1920, h=1080, size=30, line=3):
     """One short line, white with a black outline and nothing behind it, low in the picture. Keep the lowest 14% of every shot free of anything to be read."""

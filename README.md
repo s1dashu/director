@@ -167,7 +167,7 @@ git clone https://github.com/s1dashu/director.git ~/.claude/skills/director   # 
 git clone https://github.com/s1dashu/director.git ~/.codex/skills/director    # Codex
 ```
 
-三种 AI 生成的片子通过 LibTV CLI 出片，也写好了即梦 CLI 的用法（还没有用它做完过整支作品），平台费用由你自己的账号承担。两种界面片全部在自己的电脑上渲染，不需要生成平台。
+三种 AI 生成的片子通过 LibTV CLI 出片，也写好了即梦 CLI 的用法（还没有用它做完过整支作品），平台费用由你自己的账号承担。两种界面片的画面全部在自己的电脑上渲染；3D 界面片的配音和配乐可以用 LibTV 生成，旁白、音乐、画面一起上效果最好。
 
 ## 仓库怎么组织
 
