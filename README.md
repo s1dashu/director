@@ -8,13 +8,13 @@ npx skills add s1dashu/director -g
 
 ## 3D 界面片
 
-<img src="./repository-assets/examples/3d-ui-film-covers.webp" alt="3D 界面片样片：一墙灰色的玻璃文件夹，镜头贴近其中一个，它有了颜色，随后整面墙都亮起来" width="100%">
+<img src="./repository-assets/examples/3d-ui-film-launch.webp" alt="3D 界面片样片：吉祥物在真实的应用窗口上跳来跳去，图片落上画板，文件夹换上封面，图片铺满图库" width="100%">
 
 把软件界面当成一件实物来拍。它有厚度，边缘会受光，一台真正的摄像机从全景一路走到特写。界面不重画，形状和内容都来自真实的应用。
 
-可以只讲一个功能，也可以介绍整个产品。旁白、音乐、画面一起上，镜头跟着拍子走，还能让产品的吉祥物来带路：
+旁白、音乐、画面一起上，镜头跟着拍子走，还能让产品的吉祥物来带路。可以介绍整个产品，也可以只讲一个功能，比如给文件夹换封面：
 
-<img src="./repository-assets/examples/3d-ui-film-launch.webp" alt="3D 界面片样片：吉祥物在真实的应用窗口上跳来跳去，图片落上画板，文件夹换上封面，图片铺满图库" width="100%">
+<img src="./repository-assets/examples/3d-ui-film-covers.webp" alt="3D 界面片样片：一墙灰色的玻璃文件夹，镜头贴近其中一个，它有了颜色，随后整面墙都亮起来" width="100%">
 
 > 使用 `director` 给我的应用拍一支 45 秒的 3D 界面片，配上旁白和音乐。
 
