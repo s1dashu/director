@@ -34,6 +34,28 @@ npx skills add s1dashu/director -g
 
 <sub>上面的样片拍的都是 [Quiet](https://github.com/s1dashu/quiet-md)，一款开源笔记应用。</sub>
 
+## 换个模型，拍得怎么样
+
+同一个 skill、同一份任务，八个模型各拍一支 45 秒的 Quiet 发布片，中途没有人插手。八支都交出了成片，有旁白、配乐和字幕，没有黑帧和闪帧，测到的 73 处硬切全部踩在拍子上。真正拉开差距的是镜头和讲述。
+
+| 模型 | 总分 | 画面 | 镜头 | 界面 | 讲述 | 用时 |
+| :--- | :--- | :---: | :---: | :---: | :---: | ---: |
+| GPT-6.3 Astra<br><sub>Codex</sub> | <img src="./repository-assets/stars/4.7.svg" alt="" height="16"> **4.7** | 4.8 | 4.7 | 4.5 | 4.7 | 21 分钟 |
+| GPT-6.2 Sol<br><sub>Codex</sub> | <img src="./repository-assets/stars/4.1.svg" alt="" height="16"> **4.1** | 3.9 | 3.9 | 4.4 | 4.3 | 14 分钟 |
+| Gemini 4 Carbon<br><sub>Antigravity</sub> | <img src="./repository-assets/stars/4.1.svg" alt="" height="16"> **4.1** | 4.4 | 4.2 | 3.8 | 4.0 | 69 分钟 |
+| Gemini Helium<br><sub>Antigravity</sub> | <img src="./repository-assets/stars/4.0.svg" alt="" height="16"> **4.0** | 4.3 | 3.5 | 4.4 | 3.8 | 20 分钟 |
+| Gemini 4 Neon<br><sub>Antigravity</sub> | <img src="./repository-assets/stars/4.0.svg" alt="" height="16"> **4.0** | 4.3 | 4.0 | 4.0 | 3.7 | 32 分钟 |
+| Gemini 4 Hydrogen<br><sub>Antigravity</sub> | <img src="./repository-assets/stars/3.7.svg" alt="" height="16"> **3.7** | 3.9 | 3.7 | 3.4 | 3.7 | 33 分钟 |
+| GPT-6.1 Terra<br><sub>Codex</sub> | <img src="./repository-assets/stars/2.8.svg" alt="" height="16"> **2.8** | 3.2 | 2.0 | 3.6 | 2.2 | 11 分钟 |
+| GPT-6 Luna<br><sub>Codex</sub> | <img src="./repository-assets/stars/2.4.svg" alt="" height="16"> **2.4** | 3.0 | 1.5 | 3.2 | 1.8 | 56 分钟 |
+
+- **最好的一支：** GPT-6.3 Astra 用「夏天，是什么颜色？」一个问题串起整支片，特写和全景接得上，只用了 21 分钟。
+- **最常见的失分：** 旁白说到一个功能，画面还停在上一个；同一扇窗反复出现，机位不换；抬起来的那一层挡住了旁边的字。
+
+八支成片都能在 [director.visualskills.dev](https://director.visualskills.dev) 看到。
+
+<sub>四项各 1–5 分，总分取平均。画面看光、清晰度和内容；镜头看景别、机位和节奏；界面看像不像真实应用；讲述看听不听得懂、旁白和画面对不对得上。打分的是没有参评的 Claude Opus 5.6，依据是每 1.5 秒一张的抽帧、旁白稿和测量数据，它听不到声音。每个模型只拍了一支，分数只供参考。演示内容、配音和渲染工具事先备好，八支都一样；用时含渲染，不含排队。八支都用 medium 推理强度，2026 年 12 月测。</sub>
+
 ## 也能讲故事
 
 另外三种片子由 AI 生成画面，需要 LibTV 账号，费用由你自己的账号承担。

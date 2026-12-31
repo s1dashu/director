@@ -8,6 +8,7 @@
     film('frames', 'mix.wav', 'film.mp4', [(.4, 3.2, 'Quiet, 一款本地笔记应用'), …], end=('card.png', 27.5))
 
     python3 finish.py film.mp4                            # length, black and flashing frames, how bright, how loud
+    python3 finish.py film.mp4 --at .4,3.6,8.2 lines.jpg  # the picture a second into each phrase, side by side: is what is said on screen?
 """
 import glob, os, subprocess, sys, tempfile
 import numpy as np
@@ -32,13 +33,15 @@ def voice(path, phrases, starts, dur, out):
         if i+1 < len(starts) and t+b-a > starts[i+1]: print(f'phrase {i+1} ends at {t+b-a:.2f}, after the next one starts ({starts[i+1]})')
         c = x[int(a*SR):int(b*SR)].copy(); f = min(480, len(c)//2); c[:f] *= np.linspace(0, 1, f); c[-f:] *= np.linspace(1, 0, f); j = int(t*SR); c = c[:len(y)-j]; y[j:j+len(c)] += c
     save(out, y)
-def mix(voice_path, music_path, dur, out, music=-6, duck=-9):
-    """music and duck in dB: how loud the music is alone, and exactly how much lower while someone speaks. When the music leads the film: music=-1, duck=-6. The film's loudness is set in film(). No voice_path: music only."""
+def mix(voice_path, music_path, dur, out, music=-6, duck=-9, over=None):
+    """music and duck in dB: how loud the music is alone, and exactly how much lower while someone speaks. When the music leads the film: music=-1, duck=-6. The film's loudness is set in film(). No voice_path: music only.
+    over: instead of one duck for all, each phrase gets what puts the voice that many dB above the music under it (9 is clear; the music never drops more than 12). For a track whose full part is much louder than its start."""
     n = int(dur*SR); m = np.frombuffer(ff('-i', music_path, '-ac', 2, '-ar', SR, '-f', 'f32le', '-', stdout=subprocess.PIPE).stdout, np.float32).reshape(-1, 2)[:n]*10**(music/20); y = np.zeros((n, 2), np.float32); y[:len(m)] = m
     if voice_path:   # down in the .15 s before a phrase, back over the .35 s after it
-        v = sound(voice_path)[:n]; g = np.zeros(n)
-        for a, b in split(voice_path): g = np.maximum(g, np.interp(np.arange(n)/SR, [a-.15, a, b, b+.35], [0, 1, 1, 0]))
-        y *= (10**(duck*g/20))[:, None].astype(np.float32); y[:len(v)] += v[:, None]
+        v = sound(voice_path)[:n]; g = np.zeros(n); rms = lambda x: 20*np.log10(np.sqrt((x**2).mean())+1e-9)
+        for a, b in split(voice_path, gap=.28 if over is None else .5):
+            i, j = int(a*SR), min(int(b*SR), len(v)); d = duck if over is None else float(np.clip(rms(v[i:j])-rms(y[i:j].mean(1))-over, -12, -2)); g = np.minimum(g, np.interp(np.arange(n)/SR, [a-.15, a, b, b+.35], [0, d, d, 0]))
+        y *= (10**(g/20))[:, None].astype(np.float32); y[:len(v)] += v[:, None]
     save(out, y)
 
 def subtitle(text, path, w=1920, h=1080, size=30, line=3):
@@ -66,4 +69,12 @@ def check(path):
     m, p, q = np.median(a), np.median(np.percentile(a, 95, 1)), np.percentile(a, 25, 1).mean()
     print(f'brightness: white paper {p:.0f} (240-248), middle {m:.0f} (195 or more), darker quarter {q:.0f} (170-212)', '<- dim: more light, or expose() in kit.py' if p < 239 or m < 190 else '<- flat: paper, window and table are all nearly white, so nothing stands out; a deeper table, stronger shadows' if q > 212 else '')
     e = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr.splitlines()[-14:]; print(*[l.strip() for l in e if 'I:' in l or 'Peak:' in l], '(-16 to -14 LUFS, peak under -1 dBFS)')
-if __name__ == '__main__': check(sys.argv[1])
+def lines(path, starts, out, after=1., cols=3, w=640):
+    """One frame for each spoken phrase, a second after it starts, in reading order."""
+    from PIL import Image
+    T = tempfile.mkdtemp(); P = []
+    for i, t in enumerate(starts): P.append(f'{T}/{i}.png'); ff('-ss', t+after, '-i', path, '-frames:v', 1, '-vf', f'scale={w}:-2', P[-1])
+    I = [Image.open(p) for p in P]; h = I[0].height; s = Image.new('RGB', (cols*w, -(-len(I)//cols)*h), 'white'); [s.paste(im, (i % cols*w, i//cols*h)) for i, im in enumerate(I)]; s.save(out, quality=92); print(out, len(I), 'phrases')
+if __name__ == '__main__':
+    if '--at' in sys.argv: i = sys.argv.index('--at'); lines(sys.argv[1], [float(x) for x in sys.argv[i+1].split(',')], sys.argv[i+2])
+    else: check(sys.argv[1])
