@@ -32,28 +32,33 @@ def voice(path, phrases, starts, dur, out):
         c = x[int(a*SR):int(b*SR)].copy(); f = min(480, len(c)//2); c[:f] *= np.linspace(0, 1, f); c[-f:] *= np.linspace(1, 0, f); j = int(t*SR); c = c[:len(y)-j]; y[j:j+len(c)] += c
     save(out, y)
 def mix(voice_path, music_path, dur, out, music=-6, duck=-9):
-    """music and duck in dB: how loud the music is alone, and how much lower while someone speaks. The film's loudness is set in film()."""
+    if not voice_path: return ff('-i', music_path, '-af', f'volume={music}dB,apad', '-ar', SR, '-ac', 2, '-t', dur, out)   # no words
+    """music and duck in dB: how loud the music is alone, and how much lower while someone speaks. When the music leads the film: music=-1, duck=-6. The film's loudness is set in film()."""
     ff('-i', voice_path, '-i', music_path, '-filter_complex', f'[0:a]aresample={SR},asplit[a][k];[1:a]aresample={SR},aformat=channel_layouts=stereo,volume={music}dB[m];[k]apad[k2];[m][k2]sidechaincompress=threshold=0.02:ratio={max(1.5, -duck/2.5)}:attack=60:release=500[d];[a]aformat=channel_layouts=stereo,apad[v];[v][d]amix=2:normalize=0:duration=longest', '-t', dur, out)
 
-def subtitle(text, path, w=1280, h=720, size=30, line=3):
+def subtitle(text, path, w=1920, h=1080, size=30, line=3):
     """One short line, white with a black outline and nothing behind it, low in the picture. Keep the lowest 14% of every shot free of anything to be read."""
     from PIL import Image, ImageDraw, ImageFont
     k = 2; im = Image.new('RGBA', (w*k, h*k)); d = ImageDraw.Draw(im); u = h/720*k; p, i = next(q for q in FONTS if os.path.exists(q[0])); f = ImageFont.truetype(p, round(size*u), index=i); n = d.textlength(text, font=f)
     if n > w*k*.62: print(f'long subtitle, split it: {text}')
     d.text((w*k/2, h*k*.925), text, font=f, fill=(255,)*4, stroke_width=round(line*u), stroke_fill=(0, 0, 0, 255), anchor='mm'); im.resize((w, h), Image.LANCZOS).save(path)
-def film(frames, sound_path, out, subs=(), end=None, fps=30, w=1280, h=720, lufs=-15):
+def louder(path, lufs):
+    """How many dB to add for the whole track to measure lufs. One gain for all of it: a loudness normaliser would lift the bar where the music holds its breath, and the drop after it would be gone."""
+    e = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr; return lufs-float([l for l in e.splitlines() if l.strip().startswith('I:')][-1].split()[1])
+def film(frames, sound_path, out, subs=(), end=None, fps=30, w=1920, h=1080, lufs=-15):
     """frames: a folder of png. subs: [(from, to, text)]. end: (a whole picture, the second it has fully arrived); it dissolves in over half a second."""
     T = tempfile.mkdtemp(); F = sorted(glob.glob(frames+'/*.png')); [os.symlink(os.path.abspath(p), f'{T}/{i:05d}.png') for i, p in enumerate(F)]; dur = len(F)/fps; over = []
     if end: over.append((end[0], end[1]-.5, dur+1, .5))
     for i, (a, b, s) in enumerate(subs): subtitle(s, f'{T}/s{i}.png', w, h); over.append((f'{T}/s{i}.png', a, b, .12))
     c = ['-framerate', fps, '-i', T+'/%05d.png', '-i', sound_path]; g = f'[0:v]scale={w}:{h}:flags=lanczos[v0];'
     for i, (p, a, b, d) in enumerate(over): c += ['-loop', 1, '-framerate', fps, '-t', dur, '-i', p]; g += f'[{i+2}:v]scale={w}:{h},format=rgba,fade=in:st={a:.3f}:d={d}:alpha=1'+(f',fade=out:st={b-d:.3f}:d={d}:alpha=1' if b < dur else '')+f'[s{i}];[v{i}][s{i}]overlay=eof_action=pass[v{i+1}];'
-    ff(*c, '-filter_complex', g+f'[v{len(over)}]format=yuv420p[v];[1:a]loudnorm=I={lufs}:TP=-1.5:LRA=11,aresample={SR}[a]', '-map', '[v]', '-map', '[a]', '-r', fps, '-c:v', 'libx264', '-crf', 16, '-preset', 'medium', '-c:a', 'aac', '-b:a', '256k', '-t', dur, '-movflags', '+faststart', out); check(out)
+    ff(*c, '-filter_complex', g+f'[v{len(over)}]format=yuv420p[v];[1:a]volume={louder(sound_path, lufs):.2f}dB,alimiter=limit=0.84:level=false:attack=2:release=60,aresample={SR}[a]', '-map', '[v]', '-map', '[a]', '-r', fps, '-c:v', 'libx264', '-crf', 16, '-preset', 'medium', '-c:a', 'aac', '-b:a', '256k', '-t', dur, '-movflags', '+faststart', out); check(out)
 
 def check(path):
     w, h = 160, 90; a = np.frombuffer(ff('-i', path, '-vf', f'scale={w}:{h}', '-pix_fmt', 'gray', '-f', 'rawvideo', '-', stdout=subprocess.PIPE).stdout, np.uint8).reshape(-1, h*w).astype(float)
     r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height,r_frame_rate:format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.split(); print('film', *r, 'frames', len(a))
-    d = np.abs(np.diff(a, axis=0)).mean(1); j = np.abs(a[2:]-a[:-2]).mean(1); print('black frames', [i for i, x in enumerate(a) if x.max() < 30] or 'none'); print('flashes', [i+1 for i in range(len(j)) if min(d[i], d[i+1]) > 3 and j[i] < .5*min(d[i], d[i+1])] or 'none')
-    m, p = np.median(a), np.median(np.percentile(a, 95, 1)); print(f'brightness: middle {m:.0f} (a white interface in daylight: 210 or more), white {p:.0f} (242-248)', '' if m >= 210 and p >= 241 else '<- dim: more light, or expose() in kit.py' if p < 241 or m < 215 else '')
+    d = np.abs(np.diff(a, axis=0)).mean(1); j = np.abs(a[2:]-a[:-2]).mean(1); print('black frames', [i for i, x in enumerate(a) if x.max() < 30] or 'none'); fps = eval(r[0].strip(',').split(',')[2]); bad = [i+1 for i in range(len(j)) if min(d[i], d[i+1]) > 3 and j[i] < .5*min(d[i], d[i+1])]; print('flashes', ', '.join(f'frame {i} ({i/fps:.2f} s, {a[i].mean()-(a[i-1].mean()+a[i+1].mean())/2:+.0f})' for i in bad)+'  <- one frame unlike both its neighbours: look at all three side by side. Darker or lighter as a whole is a fault (a lamp or an angle that jumps), not motion blur: mend it and render it again' if bad else 'none')
+    m, p, q = np.median(a), np.median(np.percentile(a, 95, 1)), np.percentile(a, 25, 1).mean()
+    print(f'brightness: white paper {p:.0f} (240-248), middle {m:.0f} (195 or more), darker quarter {q:.0f} (170-212)', '<- dim: more light, or expose() in kit.py' if p < 239 or m < 190 else '<- flat: paper, window and table are all nearly white, so nothing stands out; a deeper table, stronger shadows' if q > 212 else '')
     e = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr.splitlines()[-14:]; print(*[l.strip() for l in e if 'I:' in l or 'Peak:' in l], '(-16 to -14 LUFS, peak under -1 dBFS)')
 if __name__ == '__main__': check(sys.argv[1])

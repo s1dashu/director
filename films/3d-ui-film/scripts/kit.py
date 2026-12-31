@@ -19,6 +19,7 @@ def reset(w=1920, h=1080, samples=48, blur=True):
     p.get_devices(); [setattr(d, 'use', d.type != 'CPU') for d in p.devices]
     s.render.engine = 'CYCLES'; c = s.cycles; c.device = 'GPU'; c.samples = samples; c.use_adaptive_sampling = True; c.adaptive_threshold = .02 if w >= 1200 else .05
     c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_use_gpu = True; c.max_bounces = 14; c.transmission_bounces = 12; c.transparent_max_bounces = 12; c.sample_clamp_indirect = 6; c.caustics_reflective = c.caustics_refractive = False
+    c.filter_width = 1.0   # Blender's 1.5 spreads every thin stroke over its neighbours: body text turned grey (its darkest 33 instead of 14)
     r = s.render; r.resolution_x, r.resolution_y = w, h; r.fps = 60; r.use_persistent_data = True; r.use_motion_blur = blur; r.motion_blur_shutter = .625; r.motion_blur_position = 'START'   # 1/96 s, at any frame rate; opening ON the frame, so a cut at a whole output frame (t >= cut-1e-6) never blends its two sides
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'; r.image_settings.compression = 20
     s.view_settings.view_transform = 'Khronos PBR Neutral'   # the interface's own colours, and a soft shoulder: light passing over white paper stays visible instead of clipping to a flat 255. AgX / Filmic wash colours out
@@ -33,7 +34,7 @@ def expose(at, t, to=244, w=320):
     p = lin(to/255); p = p if p < .76 else .0576/(1-p)-.24+.76; v.exposure = -1+math.log2((p+.04)/max(1e-4, lin(white)+.04)); r.resolution_x, r.resolution_y, r.use_motion_blur, r.filepath = keep; print('exposure', round(v.exposure, 3), flush=True); return v.exposure
 def world(color=(.93, .945, .97), k=.62):
     w = bpy.data.worlds.new('w'); S_().world = w; w.use_nodes = True; b = w.node_tree.nodes['Background']; b.inputs[0].default_value = (*color, 1); b.inputs[1].default_value = k; return b
-def _aim(o, look): o.rotation_euler = (Vector(look)-o.location).to_track_quat('-Z', 'Y').to_euler()
+def _aim(o, look): o.rotation_euler = (Vector(look)-o.location).to_track_quat('-Z', 'Y').to_euler('XYZ', o.rotation_euler)   # near the angle it had: a jump of 360° between two frames spins the lamp inside one shutter, and that frame goes dark
 def area(at, look, size, power, color=(1, 1, 1), long=None):
     d = bpy.data.lights.new('area', 'AREA'); d.shape = 'RECTANGLE'; d.size = size; d.size_y = long or size; d.energy = power; d.color = color; o = link(bpy.data.objects.new('area', d)); o.location = at; o.visible_camera = False; _aim(o, look); return o   # lights the scene, never seen in a corner of it
 def sun(direction=(.55, -.62, -1), k=2.1, soft=8, color=(1, .985, .965)):
@@ -49,7 +50,7 @@ class Studio:
         s.world.inputs[1].default_value = lerp(s.sky, s.sky*2.1, 1-far)
         for o, at, p, a, b in ((s.rim, (3.6, 3.6, 1.5), 95*s.k[0], .9, 4), (s.strip, (lerp(-4.5, 4.5, sweep), 3.4, 2.2), 95*s.k[1], .35, 5)): o.location = (x+at[0]*q, y+at[1]*q, z+at[2]*q); _aim(o, (x, y, z)); o.data.energy = p*q*q*far+.001; o.data.size = a*q; o.data.size_y = b*q
     def animated(s): return [(o, p) for o in (s.rim, s.strip) for p in ('location', 'rotation_euler')]+[(o.data, p) for o in (s.rim, s.strip) for p in ('energy', 'size', 'size_y')]+[(s.world.inputs[1], 'default_value')]
-def floor(z=-.03, color=(.72, .74, .79), rough=.5, size=80):
+def floor(z=-.03, color=(.50, .55, .63), rough=.5, size=80):
     me = bpy.data.meshes.new('floor'); q = size; me.from_pydata([(-q, -q, z), (q, -q, z), (q, q, z), (-q, q, z)], [], [(0, 1, 2, 3)]); me.materials.append(plain(color, rough)); return link(bpy.data.objects.new('floor', me))
 
 # ---- shapes: an outline (list of (x, y)) made into a slab with a real, rounded edge that catches light
@@ -66,10 +67,33 @@ def slab(outline, depth, bevel, material, parent=None, name='slab', smoothness=6
 # ---- materials
 def _mat(name): m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; return m, t, t.nodes['Principled BSDF']
 def plain(color, rough=.5, coat=0.): m, t, b = _mat('plain'); b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Coat Weight'].default_value = coat; return m
-def picture(t, path, w, h, box=None):   # an image (or its `box`, in pixels) laid over an object whose top-left is its origin
-    im = t.nodes.new('ShaderNodeTexImage'); im.image = bpy.data.images.load(path, check_existing=True); im.extension = 'EXTEND'; im.interpolation = 'Cubic'; W, H = im.image.size; x0, y0, x1, y1 = box or (0, 0, W, H)
-    co = t.nodes.new('ShaderNodeTexCoord'); mp = t.nodes.new('ShaderNodeMapping'); sx, sy = (x1-x0)/W/w, (y1-y0)/H/h; mp.inputs['Scale'].default_value = (sx, sy, 1); mp.inputs['Location'].default_value = (x0/W, 1-y0/H, 0)
-    t.links.new(co.outputs['Object'], mp.inputs['Vector']); t.links.new(mp.outputs['Vector'], im.inputs['Vector']); return im
+def _levels(path, data=False):   # the picture at full size, half, a quarter, an eighth
+    out = []
+    for i in range(4):
+        name = f'{path}@{i}{"d" if data else ""}'; im = next((x for x in bpy.data.images if x.get('level') == name), None)
+        if not im:
+            im = bpy.data.images.load(path, check_existing=False); im['level'] = name; W, H = im.size
+            if data: im.colorspace_settings.name = 'Non-Color'
+            if i: im.scale(max(1, W >> i), max(1, H >> i)); im.pack()
+        out.append(im)
+    return out
+def _pixel():   # how wide one pixel of the film is, in units, at the point being shaded; Camera.set keeps its number
+    g = bpy.data.node_groups.get('pixel')
+    if not g:
+        g = bpy.data.node_groups.new('pixel', 'ShaderNodeTree'); g.interface.new_socket('width', in_out='OUTPUT', socket_type='NodeSocketFloat'); c = g.nodes.new('ShaderNodeCameraData'); v = g.nodes.new('ShaderNodeValue'); v.name = 'zoom'; v.outputs[0].default_value = 36/50/S_().render.resolution_x; m = g.nodes.new('ShaderNodeMath'); m.operation = 'MULTIPLY'; o = g.nodes.new('NodeGroupOutput')
+        g.links.new(c.outputs['View Distance'], m.inputs[0]); g.links.new(v.outputs[0], m.inputs[1]); g.links.new(m.outputs[0], o.inputs[0])
+    return g
+def picture(t, path, w, h, box=None, data=False):
+    """An image (or its `box`, in pixels) laid over an object whose top-left is its origin. Returns the node whose first output is the colour.
+    It is read at about the size it has in the film: a 4800-pixel screenshot shown 500 wide is hit by a few samples between the strokes, and the denoiser wipes away what they caught, so whole lines of small text came out pale. More samples hardly help; a smaller copy of the picture does."""
+    n = t.nodes.new; L = t.links.new; ims = _levels(path, data); W, H = ims[0].size; x0, y0, x1, y1 = box or (0, 0, W, H)
+    co = n('ShaderNodeTexCoord'); mp = n('ShaderNodeMapping'); mp.inputs['Scale'].default_value = ((x1-x0)/W/w, (y1-y0)/H/h, 1); mp.inputs['Location'].default_value = (x0/W, 1-y0/H, 0); L(co.outputs['Object'], mp.inputs['Vector'])
+    g = n('ShaderNodeGroup'); g.node_tree = _pixel(); m = n('ShaderNodeMath'); m.operation = 'MULTIPLY'; m.inputs[1].default_value = (x1-x0)/w*.8; L(g.outputs[0], m.inputs[0]); lg = n('ShaderNodeMath'); lg.operation = 'LOGARITHM'; lg.inputs[1].default_value = 2; L(m.outputs[0], lg.inputs[0]); last = None
+    for i, im in enumerate(ims):
+        x = n('ShaderNodeTexImage'); x.image = im; x.extension = 'EXTEND'; x.interpolation = 'Cubic'; L(mp.outputs['Vector'], x.inputs['Vector'])
+        if last: f = n('ShaderNodeMapRange'); f.inputs['From Min'].default_value = i-1; f.inputs['From Max'].default_value = i; L(lg.outputs[0], f.inputs['Value']); q = n('ShaderNodeMixRGB'); L(f.outputs[0], q.inputs[0]); L(last.outputs[0], q.inputs[1]); L(x.outputs[0], q.inputs[2]); x = q
+        last = x
+    return last
 def _rim(path, box):   # the usual colour along the border of a picture
     import numpy as np
     im = bpy.data.images.load(path, check_existing=True); W, H = im.size; q = np.empty(len(im.pixels), np.float32); im.pixels.foreach_get(q); q = q.reshape(H, W, -1); x0, y0, x1, y1 = map(int, box or (0, 0, W, H)); q = q[max(0, H-y1):H-y0, x0:x1, :3]; i = min(6, len(q)//4)
@@ -88,7 +112,7 @@ def turning(before, after, w, h, box=None, soft=.04, order=None, k=1., glow=.06,
     """Two real screenshots of the same place, before and after: a selection, a highlight, a line typed. Returns (material, value): the value's default_value 0 … 1 brings the second in from left to right,
     or in the order of a grey picture (`order`, black first: a signature stroke by stroke, a selection line by line). Give the value in film()'s `animated` as (value, 'default_value')."""
     m, t, b = _mat('turning'); n = t.nodes.new; L = t.links.new; A, B = picture(t, before, w, h, box), picture(t, after, w, h, box); v = n('ShaderNodeValue')
-    if order: o = picture(t, order, w, h, box); o.image.colorspace_settings.name = 'Non-Color'; o = o.outputs[0]
+    if order: o = picture(t, order, w, h, box, data=True).outputs[0]
     else: co = n('ShaderNodeTexCoord'); s = n('ShaderNodeSeparateXYZ'); L(co.outputs['Object'], s.inputs[0]); o = n('ShaderNodeMath'); o.operation = 'DIVIDE'; L(s.outputs['X'], o.inputs[0]); o.inputs[1].default_value = w; o = o.outputs[0]
     u = n('ShaderNodeMath'); u.operation = 'MULTIPLY'; L(v.outputs[0], u.inputs[0]); u.inputs[1].default_value = 1+soft; d = n('ShaderNodeMath'); d.operation = 'SUBTRACT'; L(u.outputs[0], d.inputs[0]); L(o, d.inputs[1])
     f = n('ShaderNodeMapRange'); f.inputs['From Max'].default_value = soft; L(d.outputs[0], f.inputs['Value']); x = n('ShaderNodeMix'); x.data_type = 'RGBA'; L(f.outputs[0], x.inputs[0]); L(A.outputs[0], x.inputs[6]); L(B.outputs[0], x.inputs[7]); v.outputs[0].default_value = 0
@@ -149,16 +173,33 @@ def spring(k, c, events, end=120):
         if n % 8 == 0: out.append(p)
     def f(t): x = clamp(t*120, 0, len(out)-2); i = int(x); return lerp(out[i], out[i+1], x-i)
     return f
+def hop(stops, height=.9):
+    """A small character that jumps from place to place on the interface. stops: [(lands, leaves, (x, y, z)), …], z the top of whatever it stands on.
+    Gives f(t) -> ((x, y, z), tall, hit). tall is its height scale: it crouches before a jump, stretches in the air, squashes as it lands and settles; keep its volume with scale = (tall**-.5, tall**-.5, tall), its origin at its feet.
+    hit goes 1 -> 0 with a wobble after each landing: let what it landed on give way by it (z - .05*hit), and put the sound there."""
+    def f(t):
+        i = max([0]+[n for n, s in enumerate(stops) if t >= s[0]]); a, b, p = stops[i]; tall, hit = 1., 0.
+        if i and t < a+.7: x = t-a; hit = math.exp(-x*8)*math.cos(x*21); tall -= .30*hit
+        if i+1 == len(stops) or t <= b: return p, tall-(.22*smooth(b-.16, b, t) if i+1 < len(stops) else 0), hit
+        c, _, q = stops[i+1]; u = (t-b)/(c-b); up = height*min(1.6, max(.5, math.dist(p[:2], q[:2])/2)); fast = abs(1-2*u)
+        return (lerp(p[0], q[0], u), lerp(p[1], q[1], u), lerp(p[2], q[2], u)+4*up*u*(1-u)), 1+.22*fast*smooth(0, .12, u)-.22*(1-smooth(0, .12, u)), 0.
+    return f
+def beats(bpm, first=0.):
+    """b = beats(120): b(8) is the second of beat 8, b(8.5) half a beat later; b.pulse(t) jumps to 1 on every beat and dies away, for a light or a scale that breathes (a few percent)."""
+    b = lambda n: first+n*60/bpm; b.pulse = lambda t, every=1, fall=7: math.exp(-(((t-first)*bpm/60) % every)*60/bpm*fall) if t >= first else 0.; return b
+def arrive(t, at, lasts, hard=3.):
+    """0 -> 1, fast first and slowing down, there exactly at `at`: what a card, a menu or a camera does to land on a beat."""
+    return 1-(1-clamp((t-at+lasts)/lasts))**hard
 def shots(*list_):
     """Several cameras, cut together: (start, path([...])), … each path with its own keys in film seconds. Gives f(t) -> the values of the shot on screen. Cut on whole output frames."""
     ts = [round(a*30)/30 for a, _ in list_]; return lambda t: list_[max(0, bisect_right(ts, t+1e-6)-1)][1](t)
 class Camera:
     """Placed by what it looks at, not where it stands: look x, y, z; azimuth and elevation (90 = straight down on the screen) in degrees; the width in view there; lens mm; roll; f-stop (at a 6-unit distance)."""
-    def __init__(s): s.d = bpy.data.cameras.new('cam'); s.o = link(bpy.data.objects.new('cam', s.d)); S_().camera = s.o; s.d.clip_start = .01; s.d.clip_end = 900; s.d.sensor_width = 36; s.d.dof.use_dof = True
+    def __init__(s): s.d = bpy.data.cameras.new('cam'); s.o = link(bpy.data.objects.new('cam', s.d)); S_().camera = s.o; s.d.clip_start = .01; s.d.clip_end = 900; s.d.sensor_width = 36; s.d.dof.use_dof = True; s.zoom = _pixel().nodes['zoom'].outputs[0]
     def set(s, x, y, z, az, el, wide, lens=50, roll=0, fstop=4):
         R = Euler((math.radians(90-el), 0, math.radians(az)), 'XYZ'); m = R.to_matrix(); d = wide*lens/36; s.o.location = Vector((x, y, z))+m @ Vector((0, 0, d)); s.o.rotation_euler = (m @ Euler((0, 0, math.radians(roll))).to_matrix()).to_euler('XYZ', R)
-        s.d.lens = lens; s.d.dof.focus_distance = d; s.d.dof.aperture_fstop = fstop*d/6*(1 if wide > 3 else 1.6)
-    def keys(s): return [(s.o, 'location'), (s.o, 'rotation_euler'), (s.d, 'lens'), (s.d.dof, 'focus_distance'), (s.d.dof, 'aperture_fstop')]
+        s.d.lens = lens; s.d.dof.focus_distance = d; s.d.dof.aperture_fstop = fstop*d/6*(1 if wide > 3 else 1.6); s.zoom.default_value = 36/lens/S_().render.resolution_x
+    def keys(s): return [(s.o, 'location'), (s.o, 'rotation_euler'), (s.d, 'lens'), (s.d.dof, 'focus_distance'), (s.d.dof, 'aperture_fstop'), (s.zoom, 'default_value')]
 
 # ---- rendering
 def film(at, animated, out, start, end, fps=30, still=None, only=None):
