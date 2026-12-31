@@ -3,7 +3,7 @@
 一个 Agent Skill，装进 Claude Code、Codex 这类 Agent，就能让它给你的软件拍宣传片。你给想法、拍板，它写稿、截图、打光、运镜、配音、配乐、剪辑，交出成片。
 
 ```sh
-npx skills add s1dashu/director -g
+npx skills add s1dashu/video-director -g
 ```
 
 装好以后，它在 Agent 里叫 `video-director`。以前装过的话，它原来叫 `director`，先删掉旧的：`npx skills remove director -g`
@@ -129,4 +129,4 @@ Storytime Animation 还提供[清爽白色圆身 Storytime 动画](./films/story
 
 原创内容采用 [MIT License](./LICENSE)，第三方文档和外部链接内容遵循各自的许可条款。
 
-用它拍出了片子，欢迎来 [Issues](https://github.com/s1dashu/director/issues) 里给我们看。
+用它拍出了片子，欢迎来 [Issues](https://github.com/s1dashu/video-director/issues) 里给我们看。
