@@ -8,7 +8,7 @@ npx skills add s1dashu/director -g
 
 ## 3D 界面片
 
-<img src="./repository-assets/examples/3d-ui-film.webp" alt="3D 界面片样片：一墙灰色的玻璃文件夹，镜头贴近其中一个，它有了颜色，随后整面墙都亮起来" width="100%">
+<img src="./repository-assets/examples/3d-ui-film-covers.webp" alt="3D 界面片样片：一墙灰色的玻璃文件夹，镜头贴近其中一个，它有了颜色，随后整面墙都亮起来" width="100%">
 
 把软件界面当成一件实物来拍。它有厚度，边缘会受光，一台真正的摄像机从全景一路走到特写。界面不重画，形状和内容都来自真实的应用。
 
@@ -22,7 +22,7 @@ npx skills add s1dashu/director -g
 
 ## 平面界面片
 
-<img src="./repository-assets/examples/flat-ui-film.webp" alt="平面界面片样片：彩色纸面上的真实应用窗口，镜头推近看打勾、画圈、换封面和深浅色切换" width="100%">
+<img src="./repository-assets/examples/flat-ui-film-launch.webp" alt="平面界面片样片：彩色纸面上的真实应用窗口，镜头推近看打勾、画圈、换封面和深浅色切换" width="100%">
 
 一张彩色纸面，一扇真实的窗口，一句很大的字，切点踩在拍子上。适合产品发布，一口气讲很多功能。配乐和音效由 Agent 用代码写出来，不用找素材。
 
